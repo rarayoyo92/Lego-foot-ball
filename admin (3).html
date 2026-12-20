@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>لوحة الأدمين</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#0d1b24;color:#fff;min-height:100vh}
+.wrap{max-width:560px;margin:0 auto;padding:18px 14px 60px}
+h1{font-size:20px;margin:6px 0 16px;text-align:center}
+.box{background:#10232d;border:2px solid #ffffff22;border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;opacity:.8;margin:0 0 6px}
+input{width:100%;padding:12px;border-radius:10px;border:2px solid #ffffff33;background:#0a141b;color:#fff;font-size:16px;margin-bottom:10px}
+button{padding:10px 12px;border-radius:10px;border:2px solid #ffffff44;background:#173345;color:#fff;font-size:14px;font-weight:bold;cursor:pointer}
+button.main{width:100%;background:#1c7a46;border-color:#2fbf71;padding:13px;font-size:16px}
+button:disabled{opacity:.5}
+.msg{color:#ff8a8a;font-size:14px;min-height:20px;margin-bottom:8px}
+.top{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.top input{margin:0;flex:1}
+.pn{font-size:17px;font-weight:bold}
+.pt{font-size:13px;opacity:.75;margin:2px 0 8px}
+.bal{display:flex;gap:16px;font-size:16px;margin-bottom:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1;min-width:110px}
+.cnt{font-size:13px;opacity:.7;text-align:center;margin:6px 0 12px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🔐 لوحة الأدمين</h1>
+
+<div id="login" class="box">
+ <label>البريد</label>
+ <input id="em" type="email" value="rarayoyoyo563@gmail.com" autocomplete="username">
+ <label>كلمة السر</label>
+ <input id="pw" type="password" autocomplete="current-password">
+ <div id="lmsg" class="msg"></div>
+ <button id="go" class="main" type="button">دخول</button>
+</div>
+
+<div id="panel" class="hide">
+ <div class="top">
+  <input id="q" type="search" placeholder="ابحث باسم اللاعب أو فريقه">
+  <button id="out" type="button">خروج</button>
+ </div>
+ <div class="box">
+  <label>الكمية (للخصم استعمل زر «−»)</label>
+  <input id="amt" type="number" inputmode="numeric" value="100" min="0">
+  <div id="pmsg" class="msg"></div>
+ </div>
+ <div id="cnt" class="cnt"></div>
+ <div id="list"></div>
+</div>
+</div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {getDatabase,ref,onValue,runTransaction} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const app=initializeApp({apiKey:"AIzaSyAXayxxSAAxPCRzHBVZODSbh4ticMPC1qs",authDomain:"lego-foot-ball.firebaseapp.com",databaseURL:"https://lego-foot-ball-default-rtdb.europe-west1.firebasedatabase.app",projectId:"lego-foot-ball",appId:"1:799884602314:web:690ff5b1fe71858fa97d33"});
+const auth=getAuth(app),db=getDatabase(app);
+const $=id=>document.getElementById(id);
+const fmt=v=>(+v||0).toLocaleString('en-US');
+let players={},unsub=null;
+
+function el(t,txt,cls){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
+
+function render(){
+  const q=$('q').value.trim().toLowerCase();
+  const list=$('list');list.innerHTML='';
+  const all=Object.entries(players);
+  const rows=all.filter(([id,p])=>!q||String(p.name||'').toLowerCase().includes(q)||String(p.team||'').toLowerCase().includes(q))
+    .sort((a,b)=>String(a[1].name||'').localeCompare(String(b[1].name||'')));
+  $('cnt').textContent='عدد اللاعبين: '+all.length+(q?' — المعروض: '+rows.length:'');
+  rows.forEach(([id,p])=>{
+    const c=el('div',null,'box');
+    c.append(el('div',p.name||'بدون اسم','pn'),el('div',(p.team||'—')+' · '+id.slice(-6),'pt'));
+    const b=el('div',null,'bal');b.append(el('span','🟡 '+fmt(p.gold)),el('span','⚪ '+fmt(p.silver)));
+    const r=el('div',null,'row');
+    const add=(k,sign,t)=>{const x=el('button',t);x.type='button';x.onclick=()=>change(id,k,sign,x);return x};
+    r.append(add('gold',1,'+ جولدن'),add('gold',-1,'− جولدن'),add('silver',1,'+ سيلفر'),add('silver',-1,'− سيلفر'));
+    c.append(b,r);list.append(c)});
+}
+
+async function change(id,k,sign,btn){
+  const n=Math.trunc(+$('amt').value)||0;
+  $('pmsg').textContent='';
+  if(n<=0){$('pmsg').textContent='اكتب كمية أكبر من صفر';return}
+  btn.disabled=true;
+  try{
+    await runTransaction(ref(db,'players/'+id+'/'+k),v=>Math.max(0,Math.min(999999999,(+v||0)+sign*n)));
+  }catch(e){$('pmsg').textContent='تعذر الحفظ: '+(e&&e.code||e)}
+  btn.disabled=false;
+}
+
+function start(){
+  $('login').classList.add('hide');$('panel').classList.remove('hide');
+  unsub=onValue(ref(db,'players'),s=>{players=s.val()||{};render()},e=>{$('pmsg').textContent='لا توجد صلاحية لقراءة اللاعبين'});
+}
+function stop(){
+  if(unsub){unsub();unsub=null}
+  players={};$('panel').classList.add('hide');$('login').classList.remove('hide');$('pw').value='';
+}
+
+onAuthStateChanged(auth,u=>{
+  if(u&&u.email){start()}else{stop()}
+});
+
+async function login(){
+  $('lmsg').textContent='';
+  const b=$('go');b.disabled=true;
+  try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}
+  catch(e){$('lmsg').textContent='البريد أو كلمة السر غير صحيحة'}
+  b.disabled=false;
+}
+$('go').onclick=login;
+$('pw').onkeydown=e=>{if(e.key==='Enter')login()};
+$('out').onclick=()=>signOut(auth);
+$('q').oninput=render;
+</script>
+</body>
+</html>
